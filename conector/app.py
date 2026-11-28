@@ -37,6 +37,7 @@ from .almacen import ESTADOS_ENTREGA, Almacen
 from .config import Config
 from .procesador import Servicios, procesar, recibir
 from .tiempo import Reloj, local
+from .estilo import ESTILO_BASE
 
 log = logging.getLogger("conector.app")
 
@@ -413,7 +414,7 @@ pre{{background:#fff;border:1px solid #e3e6ea;padding:10px;overflow:auto;max-hei
 .e{{padding:1px 6px;border-radius:3px;font-size:.8rem;white-space:nowrap}} .ok{{background:#dff3e4}}
 .pendiente,.enviando{{background:#fff3cd}} .fallida{{background:#f8d7da}} .sin_reglas{{background:#e9ecef}}
 .aviso{{background:#e7f1ff;padding:8px 10px}} form.i{{display:inline}} button{{cursor:pointer}}
-</style></head><body><h1>{_e(titulo)}</h1>{cuerpo}</body></html>"""
+{ESTILO_BASE}</style></head><body><h1>{_e(titulo)}</h1>{cuerpo}</body></html>"""
 
 
 # ---------------------------------------------------------------------------------------------- worker
