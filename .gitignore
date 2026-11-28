@@ -1,0 +1,27 @@
+# Secretos
+.env
+.env.*
+!.env.example
+# JSON de la cuenta de servicio de Google (Sheets)
+credenciales*.json
+*service-account*.json
+secretos/
+
+# Entornos y dependencias
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Bases de datos y salidas
+datos/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+salidas/

@@ -1,0 +1,108 @@
+# Reglas del conector (ejemplo: tienda online + pagos + formulario del sitio).
+# Se valida al arrancar: una clave mal escrita o un destino que no existe frena el inicio con el error.
+# Los secretos NUNCA van acá: se nombra la variable del .env (secreto_env, url_env, token_env...).
+
+origenes:
+  # POST https://tu-dominio/webhooks/tienda  (Shopify: Configuración > Notificaciones > Webhooks)
+  tienda:
+    firma: shopify                 # X-Shopify-Hmac-SHA256 (base64 del cuerpo)
+    secreto_env: SECRETO_SHOPIFY
+    # id_evento por defecto: encabezado X-Shopify-Webhook-Id
+
+  # POST https://tu-dominio/webhooks/pagos  (Stripe: Developers > Webhooks)
+  pagos:
+    firma: stripe                  # Stripe-Signature t=...,v1=...
+    secreto_env: SECRETO_STRIPE
+
+  # POST https://tu-dominio/webhooks/formulario  (sitio propio, WordPress, n8n...: firma HMAC con hora)
+  formulario:
+    firma: hmac
+    secreto_env: SECRETO_FORMULARIO
+    encabezado: X-Firma            # hex(HMAC-SHA256("{t}.{cuerpo}"))
+    encabezado_tiempo: X-Firma-Tiempo
+    id_evento: campo:id
+
+destinos:
+  planilla_pedidos:
+    tipo: sheets
+    planilla_id_env: SHEETS_ID
+    hoja: Pedidos
+    columnas: [pedido, fecha, cliente, email, total, moneda, productos]
+
+  slack_ventas:
+    tipo: slack
+    url_env: SLACK_WEBHOOK_VENTAS
+
+  telegram_duenio:
+    tipo: telegram
+    token_env: TELEGRAM_TOKEN
+    chat_id: "123456789"           # el chat del dueño (cambiarlo por el real)
+
+  erp:
+    tipo: http
+    url_env: ERP_URL
+    metodo: POST
+    encabezados_env:
+      Authorization: ERP_AUTORIZACION    # ej. "Bearer xxx" en el .env
+    firmar_con_env: ERP_SECRETO_FIRMA     # agrega X-Firma para que el ERP verifique que viene de acá
+    max_intentos: 12
+
+  crm:
+    tipo: hubspot                  # token en HUBSPOT_TOKEN
+
+  mail_ventas:
+    tipo: email
+    para: [ventas@ejemplo.com]
+
+reglas:
+  - nombre: pedido_pagado_a_planilla_y_erp
+    origen: tienda
+    filtro:
+      - {campo: financial_status, op: "==", valor: paid}
+    mapeo:
+      pedido: "{{order_number}}"
+      fecha: "{{created_at}}"
+      cliente: "{{customer.first_name}} {{customer.last_name}}"
+      email: "{{customer.email|minus}}"
+      total: "{{total_price|numero}}"
+      moneda: "{{currency}}"
+      productos: "{{line_items.0.title}} ({{line_items|cantidad}} ítems en total)"
+    destinos: [planilla_pedidos, erp]
+
+  - nombre: venta_grande_aviso
+    origen: tienda
+    filtro:
+      - {campo: financial_status, op: "==", valor: paid}
+      - {campo: total_price, op: ">=", valor: 100000}
+    mapeo:
+      texto: "Venta grande: pedido {{order_number}} de {{customer.first_name|defecto:un cliente}} por {{currency}} {{total_price}}"
+    destinos: [slack_ventas, telegram_duenio]
+
+  - nombre: pago_rechazado
+    origen: pagos
+    filtro:
+      - {campo: type, op: en, valor: [payment_intent.payment_failed, charge.failed]}
+    mapeo:
+      texto: "Pago rechazado ({{type}}): {{data.object.last_payment_error.message|defecto:sin detalle}}. Id {{id}}"
+    destinos: [slack_ventas]
+
+  - nombre: formulario_a_crm
+    origen: formulario
+    filtro:
+      - {campo: email, op: existe}
+    mapeo:
+      email: "{{email}}"
+      firstname: "{{nombre}}"
+      phone: "{{telefono}}"
+      message: "{{mensaje|recortar:500}}"
+    destinos: [crm]
+
+  - nombre: formulario_aviso_mail
+    origen: formulario
+    alguno:
+      - {campo: mensaje, op: contiene, valor: presupuesto}
+      - {campo: mensaje, op: contiene, valor: urgente}
+    mapeo:
+      asunto: "Consulta de {{nombre}} desde el sitio"
+      cuerpo: "Nombre: {{nombre}}\nEmail: {{email}}\nTeléfono: {{telefono|defecto:-}}\n\n{{mensaje}}"
+    destinos: [mail_ventas]

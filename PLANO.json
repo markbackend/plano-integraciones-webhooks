@@ -1,0 +1,39 @@
+{
+  "nombre": "plano-integraciones-webhooks",
+  "sirve_para": [
+    "Conectar las herramientas que ya usa el cliente (tienda, pagos, formulario, CRM, planilla, avisos) sin pagar por tarea",
+    "Recibir webhooks con verificación de firma (Shopify, Stripe, WooCommerce, GitHub/Meta, Slack, Mercado Pago, Standard Webhooks, HMAC propio)",
+    "Cola persistente en SQLite con reintentos, backoff, idempotencia y dead-letter para no perder eventos",
+    "Repartir eventos a una API/ERP, Google Sheets, Slack, Telegram, email (SMTP) o HubSpot según reglas en YAML",
+    "Panel con eventos, fallidas y botón reenviar",
+    "Reemplazar Zaps o escenarios de Make/n8n cuando el volumen hace caro pagar por tarea"
+  ],
+  "palabras_clave_workana": [
+    "integración",
+    "integrar herramientas",
+    "webhook",
+    "webhooks",
+    "automatización",
+    "zapier",
+    "make",
+    "integromat",
+    "n8n",
+    "api",
+    "shopify",
+    "woocommerce",
+    "stripe",
+    "google sheets",
+    "slack",
+    "telegram",
+    "hubspot",
+    "crm",
+    "erp",
+    "sincronizar",
+    "fastapi",
+    "python"
+  ],
+  "lenguaje": "Python 3.12 (FastAPI + httpx + SQLite + PyYAML)",
+  "pruebas": "184 pasan, 0 fallan",
+  "horas_adaptar": "4-10",
+  "precio_sugerido_usd": "250-700"
+}

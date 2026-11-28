@@ -1,0 +1,10 @@
+.env
+.venv
+datos
+salidas
+tests
+__pycache__
+.pytest_cache
+*.db
+*.json
+!ejemplos/*.json

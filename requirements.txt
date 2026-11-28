@@ -1,0 +1,14 @@
+fastapi==0.164.0
+uvicorn[standard]==0.54.0
+httpx==0.28.1
+pydantic==2.14.4
+PyYAML==6.0.4
+python-dotenv==1.2.4
+python-multipart==0.0.34
+tzdata==2026.6
+# Solo si se usa un destino de Google Sheets (token de la cuenta de servicio)
+google-auth==2.63.1
+requests==2.34.2
+
+# Solo para las pruebas
+pytest==9.2.0

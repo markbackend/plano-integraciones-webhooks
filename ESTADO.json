@@ -1,0 +1,11 @@
+{
+  "estado": "listo",
+  "pruebas": "184 pasan, 0 fallan",
+  "resumen": "Conector FastAPI + SQLite que recibe webhooks con verificación de firma (9 esquemas: HMAC configurable, GitHub/Meta, Stripe, Shopify, WooCommerce, Slack, Standard Webhooks, Mercado Pago y token), los guarda en una cola persistente con idempotencia por id de evento y los reparte según reglas en YAML (filtro + mapeo) a HTTP genérico, Google Sheets, Slack, Telegram, email SMTP y HubSpot, con reintentos con backoff y jitter (respeta Retry-After), dead-letter y panel con reenvío. Todos los destinos tienen simulador; demo.py recorre el flujo en menos de 1 s sin internet. Probado en instalación limpia y con uvicorn real.",
+  "pendiente": [
+    "Probar con cuentas reales: Shopify, Stripe, WooCommerce, Slack, Telegram, Google Sheets, HubSpot y un SMTP (todo se probó contra simuladores con el formato de la documentación).",
+    "Confirmar si las rutas /crm/v3/ de HubSpot siguen vigentes frente a las nuevas con fecha (la URL base es configurable).",
+    "Confirmar el código HTTP del control de flujo de Telegram y del error no_service de Slack (el conector lee retry_after y Retry-After igual).",
+    "Para varios servidores a la vez habría que pasar la cola a PostgreSQL (SQLite alcanza para una instancia)."
+  ]
+}
