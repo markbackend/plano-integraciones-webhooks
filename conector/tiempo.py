@@ -28,10 +28,13 @@ def a_texto(momento: datetime) -> str:
 
 
 def desde_texto(texto: str) -> datetime:
-    """ISO 8601 o segundos Unix (Stripe manda 'created' como número). Sin zona = UTC, nunca la hora de la PC."""
+    """ISO 8601, segundos Unix (Stripe manda 'created' como número) o milisegundos Unix (13 dígitos, JavaScript).
+    Sin zona = UTC, nunca la hora de la PC."""
     texto = str(texto).strip()
     if texto.isdigit() and len(texto) <= 12:
         return datetime.fromtimestamp(int(texto), timezone.utc)
+    if texto.isdigit() and len(texto) == 13:
+        return datetime.fromtimestamp(int(texto) / 1000, timezone.utc)
     fecha = datetime.fromisoformat(texto.replace("Z", "+00:00") if texto.endswith("Z") else texto)
     return fecha if fecha.tzinfo else fecha.replace(tzinfo=timezone.utc)
 

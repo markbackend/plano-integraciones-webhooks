@@ -33,6 +33,7 @@ log = logging.getLogger("conector")
 ENCABEZADOS_SENSIBLES = re.compile(r"authorization|cookie|signature|hmac|token|secret|firma|api-key|password",
                                    re.IGNORECASE)
 MAX_ID_EXTERNO = 200
+MAX_PROFUNDIDAD = 64  # ningún proveedor anida tanto; más niveles es un cuerpo roto o malicioso
 
 
 @dataclass
@@ -87,9 +88,24 @@ def _cuerpo(crudo: bytes, tipo: str) -> dict | list:
         datos = json.loads(crudo.decode("utf-8")) if crudo.strip() else {}
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ValueError("el cuerpo no es JSON válido") from None
+    except RecursionError:  # no es ValueError: sin esto, un JSON muy anidado daba 500
+        raise ValueError("el cuerpo JSON está demasiado anidado") from None
     if not isinstance(datos, (dict, list)):
         raise ValueError("el cuerpo tiene que ser un objeto o una lista JSON")
+    if _profundidad(datos) > MAX_PROFUNDIDAD:
+        raise ValueError("el cuerpo JSON está demasiado anidado")
     return datos
+
+
+def _profundidad(datos) -> int:
+    """Niveles de anidamiento, sin recursión (guardar un JSON de ~1000 niveles también lanza RecursionError)."""
+    maxima, pila = 0, [(datos, 1)]
+    while pila:
+        actual, nivel = pila.pop()
+        maxima = max(maxima, nivel)
+        hijos = actual.values() if isinstance(actual, dict) else actual if isinstance(actual, list) else ()
+        pila.extend((h, nivel + 1) for h in hijos if isinstance(h, (dict, list)))
+    return maxima
 
 
 def id_del_evento(origen: R.Origen, cuerpo: dict | list, encabezados: Mapping[str, str], crudo: bytes) -> str:
@@ -104,7 +120,10 @@ def id_del_evento(origen: R.Origen, cuerpo: dict | list, encabezados: Mapping[st
         valor = None if v is R._FALTA or isinstance(v, (dict, list)) else v
     if valor is None or str(valor).strip() == "":
         return "sha256:" + hashlib.sha256(crudo).hexdigest()
-    return str(valor).strip()[:MAX_ID_EXTERNO]
+    texto = str(valor).strip()
+    if len(texto) > MAX_ID_EXTERNO:  # recortarlo juntaría dos ids distintos con el mismo comienzo
+        return "sha256:" + hashlib.sha256(texto.encode()).hexdigest()
+    return texto
 
 
 def clave_entrega(origen: str, id_externo: str, regla: str, destino: str) -> str:

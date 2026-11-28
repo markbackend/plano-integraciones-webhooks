@@ -15,6 +15,7 @@ Estados de una entrega:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -187,22 +188,35 @@ class Almacen:
             return estado
 
     def liberar_colgadas(self, ahora: datetime, minutos: int) -> int:
-        """Entregas 'enviando' hace más de N minutos (el proceso murió a mitad): vuelven a la cola."""
+        """Entregas 'enviando' hace más de N minutos (el proceso murió a mitad): vuelven a la cola. Si ya gastaron
+        todos sus intentos pasan a 'fallida': una entrega que tumba el proceso cada vez no se repite para siempre."""
         limite, t = a_texto(ahora - timedelta(minutes=minutos)), a_texto(ahora)
+        error = f"Quedó colgada en 'enviando' más de {minutos} min (¿el proceso se cayó?)"
         with self._conexion() as c:
-            filas = c.execute("UPDATE entregas SET estado = 'pendiente', tomado = NULL, proximo = ?, actualizado = ? "
-                              "WHERE estado = 'enviando' AND tomado < ? RETURNING id", (t, t, limite)).fetchall()
+            filas = c.execute(
+                "UPDATE entregas SET estado = CASE WHEN intentos >= max_intentos THEN 'fallida' ELSE 'pendiente' END, "
+                "ultimo_error = CASE WHEN intentos >= max_intentos THEN ? ELSE ultimo_error END, "
+                "tomado = NULL, proximo = ?, actualizado = ? "
+                "WHERE estado = 'enviando' AND tomado < ? RETURNING id, estado", (error, t, t, limite)).fetchall()
             for f in filas:
-                c.execute("INSERT INTO intentos (entrega_id, momento, resultado, detalle) VALUES (?, ?, 'liberada', ?)",
-                          (f["id"], t, f"Quedó 'enviando' más de {minutos} min: vuelve a la cola"))
+                detalle = error + (": vuelve a la cola" if f["estado"] == "pendiente" else ": sin intentos, fallida")
+                c.execute("INSERT INTO intentos (entrega_id, momento, resultado, detalle) VALUES (?, ?, ?, ?)",
+                          (f["id"], t, "liberada" if f["estado"] == "pendiente" else "fallida", detalle))
             return len(filas)
 
     def reenviar(self, entrega_id: int, ahora: datetime) -> bool:
-        """Botón 'reenviar': una entrega fallida (u ok, para mandarla de nuevo) vuelve a la cola con intentos en 0."""
+        """Botón 'reenviar': una entrega fallida (u ok, para mandarla de nuevo) vuelve a la cola con intentos en 0.
+        Fallida: conserva la clave (el destino pudo haberla procesado a medias; así no duplica). Ok: clave nueva,
+        porque si no Sheets ("la fila ya estaba") y las APIs con Idempotency-Key ignoran el reenvío."""
         t = a_texto(ahora)
         with self._conexion() as c:
-            cur = c.execute("UPDATE entregas SET estado = 'pendiente', intentos = 0, proximo = ?, actualizado = ? "
-                            "WHERE id = ? AND estado IN ('fallida', 'ok')", (t, t, entrega_id))
+            c.execute("BEGIN IMMEDIATE")
+            fila = c.execute("SELECT clave, estado FROM entregas WHERE id = ?", (entrega_id,)).fetchone()
+            clave = fila["clave"] if fila else ""
+            if fila and fila["estado"] == "ok":
+                clave = hashlib.sha256(f"{clave}|reenvio|{t}".encode()).hexdigest()[:40]
+            cur = c.execute("UPDATE entregas SET estado = 'pendiente', intentos = 0, proximo = ?, actualizado = ?, "
+                            "clave = ? WHERE id = ? AND estado IN ('fallida', 'ok')", (t, t, clave, entrega_id))
             if cur.rowcount:
                 c.execute("INSERT INTO intentos (entrega_id, momento, resultado, detalle) "
                           "VALUES (?, ?, 'reenvio_manual', 'Reenviada a mano desde el panel')", (entrega_id, t))

@@ -112,6 +112,8 @@ worker (cada WORKER_CADA_SEG o al llegar algo):
 Para no duplicar en los destinos cuando se reintenta: HTTP manda `Idempotency-Key` estable por entrega; Sheets
 guarda esa clave en la columna A y la busca antes de agregar; HubSpot usa upsert por email; el email lleva
 `Message-ID` estable (pero SMTP no tiene idempotencia real: un corte justo después de enviar puede duplicar).
+Al tocar **Reenviar**: una fallida conserva su clave (si el destino la procesó a medias, no duplica); una que ya
+había salido bien recibe una clave nueva, porque la idea es mandarla otra vez (ej. borraron la fila).
 
 ### Firmas soportadas (`firma:` en cada origen)
 
@@ -153,7 +155,10 @@ reglas:
 - Rutas: `customer.email`, `line_items.0.title`, y `$encabezados.x-github-event`, `$evento.id`,
   `$evento.recibido` para datos del pedido HTTP.
 - Filtros de plantilla: `texto`, `numero`, `entero`, `mayus`, `minus`, `recortar:N`, `defecto:valor`, `json`,
-  `fecha_local` (ISO o Unix a la `ZONA_HORARIA`), `cantidad`. Si el valor es solo `{{...}}`, conserva el tipo.
+  `fecha_local` (ISO, Unix en segundos o en milisegundos, a la `ZONA_HORARIA`), `cantidad`. Si el valor es solo
+  `{{...}}`, conserva el tipo. `numero` y `entero` dan vacío (null) con texto que no es número, `NaN` o `Infinity`.
+- Fechas sin zona horaria se toman como UTC. Ojo con WooCommerce: `date_created` viene en la hora de la tienda sin
+  zona; usar `date_created_gmt`.
 - Sin mapeo, se manda el cuerpo tal cual. Sin Jinja ni `eval`: una plantilla no puede ejecutar código.
 - Se valida al arrancar: una clave mal escrita, un destino inexistente o un filtro desconocido frenan el inicio
   con un mensaje claro. Los secretos nunca van en el YAML, solo el nombre de la variable del `.env`.
@@ -187,7 +192,7 @@ Credenciales de cada destino:
 .venv/Scripts/python.exe -m pytest
 ```
 
-184 pruebas, sin internet ni cuentas (los destinos se reemplazan por `httpx.MockTransport` y un SMTP falso):
+194 pruebas, sin internet ni cuentas (los destinos se reemplazan por `httpx.MockTransport` y un SMTP falso):
 
 - `test_firmas.py`: cada esquema con los ejemplos oficiales (Slack y Standard Webhooks), firmas falsas, hora
   vencida, encabezados raros o no ASCII, rotación de secreto de Stripe.
@@ -197,13 +202,16 @@ Credenciales de cada destino:
 - `test_conectores.py`: cada destino con respuestas buenas, errores reintentables y definitivos, que los tokens
   no aparezcan en los errores, Sheets sin filas duplicadas, inyección de encabezados en el email.
 - `test_app.py`: endpoints, panel con clave y CSRF, límite de intentos, tamaño máximo, duplicados, seguridad.
+- `test_revision.py`: los bugs de la revisión (NaN/Infinity, JSON muy anidado, fechas en milisegundos, ids
+  largos, entregas colgadas sin intentos, reenvío de entregas ya enviadas, base de Docker fuera del volumen).
 
 ## Desplegar
 
 - **Render / Railway / Fly.io**: usa el `Procfile`. Montar un **disco persistente** y apuntar `BASE_DATOS` ahí
   (la base es la cola: si se borra en cada deploy se pierden las entregas pendientes).
 - **Docker**: `docker build -t conector .` y
-  `docker run -p 8000:8000 --env-file .env -v conector-datos:/datos conector`.
+  `docker run -p 8000:8000 --env-file .env -e BASE_DATOS=/datos/conector.db -v conector-datos:/datos conector`
+  (el `-e` asegura que la cola quede en el volumen aunque el `.env` traiga otro `BASE_DATOS`).
 - **VPS**: `uvicorn conector.app:crear_app_por_defecto --factory --host 127.0.0.1 --port 8000` detrás de Nginx con
   HTTPS, como servicio de systemd.
 - **Una sola instancia** (`--workers 1`): el worker de la cola corre dentro del proceso. El reclamo atómico
@@ -266,10 +274,12 @@ que `.env` y `datos/` no estén en el repositorio.
 
 ## Qué se probó y qué no
 
-- Probado: 184 pruebas automáticas, `demo.py`, instalación limpia desde cero y el servidor real con uvicorn
-  (webhook firmado, duplicado, firma falsa, panel, API y reenvío).
+- Probado: 194 pruebas automáticas, `demo.py`, instalación limpia desde cero y el servidor real con uvicorn
+  (webhook firmado, duplicado, firma falsa, origen sin secreto, panel, API y reenvío).
 - Las firmas de Slack y Standard Webhooks se comprobaron con los ejemplos de su documentación oficial; las demás
-  con el formato documentado.
+  con el formato documentado. Una revisión aparte volvió a contrastar encabezados, firmas, límites y precios con
+  la documentación vigente (ver "Verificado en la revisión" en `APRENDIZAJE.md`).
+- No se construyó ni se corrió la imagen de Docker.
 - **No se probó con cuentas reales**: Shopify, Stripe, WooCommerce, Slack, Telegram, Google Sheets, HubSpot y
   SMTP se probaron contra simuladores armados con el formato de la documentación. Lo que no se pudo confirmar en
   la documentación está listado en `APRENDIZAJE.md` (por ejemplo, si las rutas `/crm/v3/` de HubSpot siguen

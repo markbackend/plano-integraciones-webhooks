@@ -112,6 +112,37 @@ Trampas por proveedor:
 
 Nada de esto se probó con cuentas reales: todo contra simuladores con el formato de la documentación.
 
+## Verificado en la revisión (28-11-2026)
+
+Se releyeron las páginas oficiales para contrastar lo de arriba:
+
+- **Confirmado**: Shopify (`X-Shopify-Hmac-SHA256` base64; para duplicados la doc dice usar
+  `X-Shopify-Webhook-Id`; `X-Shopify-Event-Id` se comparte entre suscripciones; 1 s / 5 s; 8 reintentos en 4 h y
+  borra la suscripción creada por API). Stripe (firma, 5 min, varios `v1` hasta 7 días al rotar, reintentos hasta 3
+  días en vivo). Slack (firma `v0`, ±5 min; Events API 3 s y 3 reintentos con `x-slack-retry-num`, en la página
+  `docs.slack.dev/apis/events-api`; además existen `x-slack-retry-reason` y `x-slack-no-retry`). Standard Webhooks
+  (encabezados, contenido firmado, `whsec_`, 410 = dejar de mandar; sigue sin dar un número de tolerancia).
+  WooCommerce (firma y se desactiva tras 5 entregas fallidas seguidas). Telegram (`secret_token` de 1-256
+  caracteres `A-Za-z0-9_-`, texto 1-4096, `retry_after`). Sheets (endpoint, `INSERT_ROWS`, 300 y 60 escrituras/min,
+  429 con backoff). HubSpot (`/crm/v3/objects/contacts/batch/upsert` con `idProperty: email`, máximo 100). Precios
+  de Zapier, Make y n8n. Firmas de `smtplib` (`context` es solo por nombre).
+- **Corregido / ampliado**:
+  - HubSpot: la guía actual usa rutas con fecha (`/crm/objects/2026-09/contacts`); las `/crm/v3/` siguen
+    documentadas pero como **legacy**, sin fecha de baja publicada. Los límites de 100 y 190 pedidos/10 s ahora se
+    aplican a "apps distribuidas en forma privada"; hay además tope diario por cuenta (250.000 Free/Starter, 625.000
+    Pro, 1.000.000 Enterprise). La doc avisa que el upsert por email no admite "upserts parciales": este conector
+    manda un contacto por pedido, así que no lo afecta.
+  - Slack incoming webhooks: la página actual lista los nombres de error (`invalid_payload`, `no_service`,
+    `channel_not_found`...) pero no el código HTTP de cada uno; `rollup_error` ya no figura. El límite de 1 mensaje
+    por segundo está en la página de límites, no en la de incoming webhooks.
+  - Mercado Pago: la página muestra el formato `ts=...,v1=...` y que `data.id` viaja en la URL; el texto exacto del
+    manifest no se pudo leer (pestaña sin SDK) → se mantiene el del plano de Mercado Pago, que ya se probó. Corta a
+    los 22 s y reintenta cada 15 min.
+  - Telegram: la doc solo menciona HTTP 429 en el método `close`; para el control de flujo sigue **SIN
+    CONFIRMAR** el código (el conector se guía por `retry_after`).
+  - Shopify: que `X-Shopify-Webhook-Id` sea el mismo en cada reintento no está escrito, se deduce de que la doc lo
+    recomienda para descartar duplicados.
+
 ## Fuentes
 
 - GitHub, validar entregas: https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
@@ -122,6 +153,8 @@ Nada de esto se probó con cuentas reales: todo contra simuladores con el format
 - Shopify, duplicados: https://shopify.dev/apps/build/webhooks/ignore-duplicates
 - Slack, verificar pedidos: https://docs.slack.dev/authentication/verifying-requests-from-slack
 - Slack, Events API por HTTP: https://docs.slack.dev/apis/events-api/using-http-request-urls
+- Slack, Events API (reintentos): https://docs.slack.dev/apis/events-api
+- Mercado Pago, webhooks: https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks
 - Slack, incoming webhooks: https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks
 - Slack, límites: https://docs.slack.dev/apis/web-api/rate-limits
 - Slack, errores de incoming webhooks: https://docs.slack.dev/changelog/2016-05-17-changes-to-errors-for-incoming-webhooks

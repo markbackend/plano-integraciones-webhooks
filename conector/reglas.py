@@ -222,19 +222,28 @@ def obtener(contexto: dict, ruta: str) -> Any:
     return actual
 
 
+MAX_EXPONENTE = 30  # nadie manda montos de 10^30; "1e999999999" colgaría int() y "1e5000" rompe json.dumps
+
+
 def _numero(valor: Any) -> Decimal | None:
+    """Número o None. NaN, Infinity y exponentes absurdos son None: comparar un NaN lanza InvalidOperation
+    y convertirlos a int lanza o cuelga (sería un 500 en el webhook y el proveedor reintentaría para siempre)."""
     if isinstance(valor, bool):
         return None
-    if isinstance(valor, (int, Decimal)):
-        return Decimal(valor)
-    if isinstance(valor, float):
-        return Decimal(str(valor))
-    if isinstance(valor, str):
-        try:
-            return Decimal(valor.strip())
-        except InvalidOperation:
+    try:
+        if isinstance(valor, (int, Decimal)):
+            n = Decimal(valor)
+        elif isinstance(valor, float):
+            n = Decimal(str(valor))
+        elif isinstance(valor, str):
+            n = Decimal(valor.strip())
+        else:
             return None
-    return None
+    except (InvalidOperation, ValueError):
+        return None
+    if not n.is_finite() or (n and abs(n.adjusted()) > MAX_EXPONENTE):
+        return None
+    return n
 
 
 def _igual(a: Any, b: Any) -> bool:
