@@ -58,3 +58,14 @@ Revisor que no lo construyó. Leído README, ESTADO.json, APRENDIZAJE.md y todo 
 - Resultado: 194 pruebas pasan (184 + 10 nuevas), DEMO OK.
 - Sin probar: cuentas reales de todos los servicios, la imagen de Docker, el código HTTP del control de flujo de
   Telegram.
+
+## 14-12-2026 - Firmas contra fuentes oficiales
+
+- Sin cuentas reales ni paquetes nuevos: vectores publicados por cada proveedor y código de referencia oficial
+  reproducido con la librería estándar (`tests/test_firmas_oficiales.py`, URL en cada prueba).
+- Con vector oficial: GitHub, Shopify, Slack, Standard Webhooks y HMAC genérico (RFC 4231/2202). Solo referencia
+  (no publican vector): Stripe, Mercado Pago, WooCommerce; Meta sin vector propio.
+- Arreglado: `ts` de Mercado Pago en milisegundos (13 dígitos) se rechazaba siempre; `data.id` en mayúsculas
+  firmado tal cual (como el SDK) se rechazaba; secreto Standard Webhooks sin `=` final se rechazaba.
+- Nuevo `firmas.problema_secreto`: secreto mal copiado → el log dice la variable y el valor exacto que va.
+- Resultado: 247 pruebas pasan (194 + 53 nuevas), DEMO OK.

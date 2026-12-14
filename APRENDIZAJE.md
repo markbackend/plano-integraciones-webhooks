@@ -55,6 +55,14 @@ Trampas por proveedor:
 - **Mercado Pago**: igual que `plano-mercadopago-pagos` (data.id en minúsculas si es alfanumérico, se omiten las
   partes vacías). El aviso no trae el estado del pago: hay que consultarlo a la API (eso queda para el destino HTTP
   o para el plano de Mercado Pago).
+  Revisión 14-12-2026 contra las pruebas del SDK oficial (sdk-python y sdk-java, `test_webhook_signature_validator`):
+  usan `ts` de **13 dígitos (milisegundos)** y firman `data.id` **tal cual llegó** (la doc decía minúsculas). El
+  conector acepta `ts` en segundos o milisegundos y `data.id` de las dos formas. Sin vector publicado: **SIN
+  CONFIRMAR** con un aviso real si `ts` llega en ms. El SDK no aplica tolerancia de hora por defecto; acá son 5 min.
+- **Verificación con vectores oficiales (14-12-2026)**: GitHub (doc), Shopify (pruebas de shopify-app-js), Slack
+  (doc), Standard Webhooks (pruebas de la librería oficial) y HMAC (RFC 4231/2202) pasan con vector publicado. Stripe
+  y WooCommerce no publican vector (solo código de referencia); Meta tampoco. Standard Webhooks: la librería acepta
+  el secreto sin el `=` final; el conector lo rechazaba y se arregló. Ver `tests/test_firmas_oficiales.py`.
 
 ## Destinos (lo que este conector llama)
 

@@ -25,7 +25,7 @@ from . import reglas as R
 from .almacen import Almacen, NuevaEntrega
 from .conectores import Conector, ErrorEnvio, FabricaSMTP, crear_conector, escapar_slack, medir, smtp_real
 from .config import Config
-from .firmas import verificar
+from .firmas import problema_secreto, verificar
 from .tiempo import Reloj, a_texto
 
 log = logging.getLogger("conector")
@@ -138,12 +138,16 @@ def recibir(s: Servicios, origen_nombre: str, crudo: bytes, encabezados: Mapping
         return Respuesta(404, {"detail": "Origen desconocido"})
     secreto = s.config.valor(origen.secreto_env)
     if not secreto:
-        log.error("Origen '%s' sin secreto: falta %s en el .env", origen_nombre, origen.secreto_env)
+        log.error("Origen '%s' sin secreto: %s", origen_nombre,
+                  problema_secreto(origen.firma, "", origen.secreto_env))
         return Respuesta(503, {"detail": "Origen sin configurar"})  # 503: el proveedor reintenta más tarde
     ahora = s.reloj.ahora()
     resultado = verificar(origen.firma, crudo, h, secreto, ahora, origen.opciones_firma(), consulta)
     if not resultado.ok:
         log.warning("Webhook rechazado de '%s': %s", origen_nombre, resultado.motivo)
+        problema = problema_secreto(origen.firma, secreto, origen.secreto_env, origen.opciones_firma())
+        if problema:
+            log.error("Origen '%s': %s", origen_nombre, problema)
         return Respuesta(401, {"detail": "Firma inválida"})  # el motivo va al log, no al que llama
     try:
         cuerpo = _cuerpo(crudo, h.get("content-type", ""))

@@ -35,6 +35,7 @@ from . import __version__
 from . import reglas as R
 from .almacen import ESTADOS_ENTREGA, Almacen
 from .config import Config
+from .firmas import problema_secreto
 from .procesador import Servicios, procesar, recibir
 from .tiempo import Reloj, local
 from .estilo import ESTILO_BASE
@@ -70,6 +71,11 @@ def armar_servicios(config: Config | None = None) -> Servicios:
     faltan = reglas.variables_faltantes(config.entorno)
     if faltan:
         log.warning("Variables de reglas.yaml sin valor en el .env: %s", ", ".join(faltan))
+    for nombre, o in reglas.origenes.items():
+        secreto = config.valor(o.secreto_env)
+        problema = problema_secreto(o.firma, secreto, o.secreto_env, o.opciones_firma()) if secreto else ""
+        if problema:
+            log.error("Origen '%s': %s", nombre, problema)
     http = httpx.Client(timeout=httpx.Timeout(15, connect=5), follow_redirects=False)
     fabrica = None
     if config.simular_destinos:

@@ -130,7 +130,13 @@ había salido bien recibe una clave nueva, porque la idea es mandarla otra vez (
 | `token` | Telegram (`secret_token`), o n8n/Make/Zapier cuando no pueden firmar | un secreto fijo en un encabezado |
 
 Siempre sobre el cuerpo crudo, comparación en tiempo constante y, cuando el esquema trae hora, 5 minutos de
-tolerancia contra reenvíos.
+tolerancia contra reenvíos. Mercado Pago: `ts` en segundos o en milisegundos, y `data.id` tal cual o en minúsculas.
+Standard Webhooks: el secreto vale con o sin `whsec_` y sin el `=` final.
+
+Si el secreto parece mal copiado (una clave de API de Stripe en vez del `whsec_`, un token `xoxb-` de Slack, el
+Access Token de Mercado Pago, comillas, etc.), al arrancar y en cada webhook rechazado el log dice la variable y el
+valor que va, sin mostrar el secreto. Ejemplo: `Origen 'pagos': SECRETO_STRIPE es una clave de API de Stripe
+(sk_...). Va el 'Signing secret' del endpoint (...), que empieza con whsec_: SECRETO_STRIPE=whsec_...`
 
 ## Reglas (`reglas.yaml`)
 
@@ -192,10 +198,13 @@ Credenciales de cada destino:
 .venv/Scripts/python.exe -m pytest
 ```
 
-194 pruebas, sin internet ni cuentas (los destinos se reemplazan por `httpx.MockTransport` y un SMTP falso):
+247 pruebas, sin internet ni cuentas (los destinos se reemplazan por `httpx.MockTransport` y un SMTP falso):
 
-- `test_firmas.py`: cada esquema con los ejemplos oficiales (Slack y Standard Webhooks), firmas falsas, hora
-  vencida, encabezados raros o no ASCII, rotación de secreto de Stripe.
+- `test_firmas.py`: cada esquema: firmas falsas, hora vencida, encabezados raros o no ASCII, rotación de secreto.
+- `test_firmas_oficiales.py`: firmas contra fuentes oficiales, con la URL en cada prueba. Vector oficial (secreto +
+  cuerpo + firma publicados): GitHub, Shopify, Slack, Standard Webhooks y HMAC genérico (RFC 4231 y 2202). Solo
+  código de referencia oficial, sin vector publicado: Stripe, Mercado Pago y WooCommerce. También los mensajes de
+  secreto mal copiado.
 - `test_reglas.py`: validación del YAML, operadores, mapeo, tipos, acentos, fechas, escape para Slack,
   plantillas que intentan ejecutar código.
 - `test_cola.py`: backoff, Retry-After, dead-letter, reclamo atómico con hilos, entregas colgadas, reenvío, purga.
@@ -274,10 +283,12 @@ que `.env` y `datos/` no estén en el repositorio.
 
 ## Qué se probó y qué no
 
-- Probado: 194 pruebas automáticas, `demo.py`, instalación limpia desde cero y el servidor real con uvicorn
+- Probado: 247 pruebas automáticas, `demo.py`, instalación limpia desde cero y el servidor real con uvicorn
   (webhook firmado, duplicado, firma falsa, origen sin secreto, panel, API y reenvío).
-- Las firmas de Slack y Standard Webhooks se comprobaron con los ejemplos de su documentación oficial; las demás
-  con el formato documentado. Una revisión aparte volvió a contrastar encabezados, firmas, límites y precios con
+- Firmas comprobadas con vectores oficiales: GitHub, Shopify, Slack, Standard Webhooks y HMAC genérico. Stripe,
+  Mercado Pago y WooCommerce no publican vector: se contrastaron con el código de referencia de sus SDK o de su
+  fuente (eso encontró que Mercado Pago puede mandar `ts` en milisegundos). Meta usa el cálculo de GitHub, sin
+  vector propio. Una revisión aparte volvió a contrastar encabezados, firmas, límites y precios con
   la documentación vigente (ver "Verificado en la revisión" en `APRENDIZAJE.md`).
 - No se construyó ni se corrió la imagen de Docker.
 - **No se probó con cuentas reales**: Shopify, Stripe, WooCommerce, Slack, Telegram, Google Sheets, HubSpot y

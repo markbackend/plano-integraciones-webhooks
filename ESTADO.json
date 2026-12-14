@@ -1,12 +1,37 @@
 {
   "estado": "listo",
-  "pruebas": "194 pasan, 0 fallan",
+  "pruebas": "247 pasan, 0 fallan",
   "resumen": "Conector FastAPI + SQLite que recibe webhooks con verificación de firma (9 esquemas: HMAC configurable, GitHub/Meta, Stripe, Shopify, WooCommerce, Slack, Standard Webhooks, Mercado Pago y token), los guarda en una cola persistente con idempotencia por id de evento y los reparte según reglas en YAML (filtro + mapeo) a HTTP genérico, Google Sheets, Slack, Telegram, email SMTP y HubSpot, con reintentos con backoff y jitter (respeta Retry-After), dead-letter y panel con reenvío. Todos los destinos tienen simulador; demo.py recorre el flujo en menos de 1 s sin internet. Revisado: instalación limpia desde git, servidor real con uvicorn, 7 bugs arreglados con su prueba y documentación externa contrastada.",
   "pendiente": [
+    "Conseguir una firma real (o un vector oficial) de Stripe, Mercado Pago, WooCommerce y Meta: hoy solo se contrastaron con el código de referencia oficial. Confirmar con un aviso real de Mercado Pago si ts llega en segundos o en milisegundos (se aceptan los dos).",
     "Probar con cuentas reales: Shopify, Stripe, WooCommerce, Slack, Telegram, Google Sheets, HubSpot y un SMTP (todo se probó contra simuladores con el formato de la documentación).",
     "HubSpot: las rutas /crm/v3/ que usa el conector figuran como legacy (la guía actual usa /crm/objects/2026-09/); siguen documentadas, sin fecha de baja. Si se dan de baja, cambiar la ruta en conectores.HubSpot.",
     "Confirmar el código HTTP del control de flujo de Telegram y del error no_service de Slack (el conector lee retry_after y Retry-After igual).",
     "Construir y correr la imagen de Docker (no se probó).",
     "Para varios servidores a la vez habría que pasar la cola a PostgreSQL (SQLite alcanza para una instancia)."
-  ]
+  ],
+  "fecha": "14-12-2026",
+  "verificacion_firmas": {
+    "con_vector_oficial": [
+      "github: vector de la doc de GitHub (https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)",
+      "shopify: vector de las pruebas del SDK oficial shopify-app-js (validate.test.ts + test-config.ts)",
+      "slack: ejemplo paso a paso de la doc de Slack (verifying-requests-from-slack)",
+      "standard: vector y casos de la librería oficial standard-webhooks (tests/test_webhooks.py): varias firmas, malformadas, v2, secreto con/sin whsec_ y sin relleno, ±5 min",
+      "hmac: vectores de los RFC 4231 (sha256, sha512) y 2202 (sha1), en hex y base64, con prefijo"
+    ],
+    "solo_codigo_de_referencia_sin_vector": [
+      "stripe: casos reproducidos de las pruebas de stripe-python y stripe-node (metadatos secret=/destination=/payload=, v1 malo + v1 bueno, v0 solo, cuerpo con espacio extra, 300 s); Stripe no publica vector",
+      "mercadopago: constantes y compute_hash de las pruebas del SDK oficial sdk-python/sdk-java (ts de 13 dígitos, data.id en mayúsculas, pares ausentes, v2); sin vector publicado",
+      "woocommerce: WC_Webhook::generate_signature del código fuente (base64 de HMAC-SHA256 del cuerpo); sin vector publicado",
+      "meta: mismo cálculo que github (X-Hub-Signature-256) pero Meta no publica vector propio",
+      "token: no firma; se prueba el formato de secret_token que exige Telegram"
+    ],
+    "diferencias_arregladas": [
+      "Mercado Pago: un ts de 13 dígitos (milisegundos, como en las pruebas de los SDK oficiales) se rechazaba siempre; ahora la tolerancia se mide en segundos y el manifest usa el ts tal cual",
+      "Mercado Pago: el SDK oficial firma data.id tal cual y la doc lo pide en minúsculas; ahora se aceptan las dos formas",
+      "Standard Webhooks: un secreto base64 sin el '=' final (que la librería oficial acepta) se rechazaba como inválido",
+      "Secretos mal copiados (clave de API de Stripe, token xoxb de Slack, shpat_ de Shopify, Access Token de Mercado Pago, whpk_, base64 roto, token del bot de Telegram, comillas, variable vacía): al arrancar y en cada rechazo el log dice la variable y el valor exacto que va (sin mostrar el secreto)"
+    ]
+  },
+  "estimacion_adaptacion": "~77 % (antes ~75 %). Sube porque 5 de los 9 esquemas (GitHub, Shopify, Slack, Standard Webhooks y HMAC genérico) quedaron verificados contra vectores oficiales independientes, aparecieron y se arreglaron dos fallas que habrían rechazado webhooks reales (ts en milisegundos de Mercado Pago y secretos Standard sin relleno) y los errores de secreto ahora dicen el valor exacto, que el modelo local arregla bien. No llega a 80 porque Stripe, Mercado Pago y WooCommerce no publican vector (solo se contrastaron con su código de referencia), Meta no tiene vector propio y nada se probó con una cuenta real."
 }

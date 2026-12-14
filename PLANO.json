@@ -33,7 +33,7 @@
     "python"
   ],
   "lenguaje": "Python 3.12 (FastAPI + httpx + SQLite + PyYAML)",
-  "pruebas": "194 pasan, 0 fallan",
+  "pruebas": "247 pasan, 0 fallan",
   "horas_adaptar": "4-10",
   "precio_sugerido_usd": "250-700"
 }
